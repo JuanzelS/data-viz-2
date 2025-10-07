@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Video Game Sales Visualization</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    body { font-family: sans-serif; }
+    svg { margin-bottom: 40px; }
+    .axis-label {
+      font-size: 14px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+<h2>Top 10 Games by Global Sales</h2>
+<svg id="barChart" width="800" height="400"></svg>
+
+<h2>Global Video Game Sales by Year</h2>
+<svg id="lineChart" width="800" height="400"></svg>
+
+<h2>Global Sales by Genre</h2>
+<svg id="bubbleChart" width="800" height="400"></svg>
+
+<script>
+d3.csv("vgsales.csv").then(function(data) {
+  // Clean + cast numbers
+  data.forEach(d => {
+    d.Global_Sales = +d.Global_Sales;
+    d.NA_Sales = +d.NA_Sales;
+    d.EU_Sales = +d.EU_Sales;
+    d.JP_Sales = +d.JP_Sales;
+    d.Other_Sales = +d.Other_Sales;
+    d.Year = d.Year === "N/A" ? null : +d.Year;
+  });
+
+  // ===================== BAR CHART =====================
+  const barSvg = d3.select("#barChart"),
+        barWidth = +barSvg.attr("width"),
+        barHeight = +barSvg.attr("height"),
+        barMargin = {top: 40, right: 30, bottom: 70, left: 80},
+        barInnerWidth = barWidth - barMargin.left - barMargin.right,
+        barInnerHeight = barHeight - barMargin.top - barMargin.bottom;
+
+  const top10 = data.sort((a,b) => d3.descending(a.Global_Sales, b.Global_Sales)).slice(0,10);
+
+  const xBar = d3.scaleBand()
+    .domain(top10.map(d => d.Name))
+    .range([0, barInnerWidth])
+    .padding(0.2);
+
+  const yBar = d3.scaleLinear()
+    .domain([0, d3.max(top10, d => d.Global_Sales)]).nice()
+    .range([barInnerHeight, 0]);
+
+  const gBar = barSvg.append("g")
+    .attr("transform", `translate(${barMargin.left},${barMargin.top})`);
+
+  gBar.selectAll("rect")
+    .data(top10)
+    .enter().append("rect")
+      .attr("x", d => xBar(d.Name))
+      .attr("y", d => yBar(d.Global_Sales))
+      .attr("width", xBar.bandwidth())
+      .attr("height", d => barInnerHeight - yBar(d.Global_Sales))
+      .attr("fill", "steelblue");
+
+  gBar.append("g")
+    .attr("transform", `translate(0,${barInnerHeight})`)
+    .call(d3.axisBottom(xBar))
+    .selectAll("text")
+      .attr("transform", "rotate(-45)")
+      .style("text-anchor", "end");
+
+  gBar.append("g")
+    .call(d3.axisLeft(yBar));
+
+  gBar.append("text")
+    .attr("class", "axis-label")
+    .attr("x", barInnerWidth/2)
+    .attr("y", barInnerHeight + 60)
+    .attr("text-anchor", "middle")
+    .text("Game Title");
+
+  gBar.append("text")
+    .attr("class", "axis-label")
+    .attr("transform", "rotate(-90)")
+    .attr("x", -barInnerHeight/2)
+    .attr("y", -50)
+    .attr("text-anchor", "middle")
+    .text("Global Sales (millions)");
+
+  // ===================== LINE CHART (BY YEAR) =====================
+  const yearly = d3.rollups(
+    data.filter(d => d.Year != null),
+    v => d3.sum(v, d => d.Global_Sales),
+    d => d.Year
+  ).map(([Year, Sales]) => ({Year, Sales}));
+
+  yearly.sort((a,b) => d3.ascending(a.Year, b.Year));
+
+  const lineSvg = d3.select("#lineChart"),
+        lineWidth = +lineSvg.attr("width"),
+        lineHeight = +lineSvg.attr("height"),
+        lineMargin = {top: 40, right: 30, bottom: 50, left: 80},
+        lineInnerWidth = lineWidth - lineMargin.left - lineMargin.right,
+        lineInnerHeight = lineHeight - lineMargin.top - lineMargin.bottom;
+
+  const xLine = d3.scaleLinear()
+    .domain(d3.extent(yearly, d => d.Year))
+    .range([0, lineInnerWidth]);
+
+  const yLine = d3.scaleLinear()
+    .domain([0, d3.max(yearly, d => d.Sales)]).nice()
+    .range([lineInnerHeight, 0]);
+
+  const gLine = lineSvg.append("g")
+    .attr("transform", `translate(${lineMargin.left},${lineMargin.top})`);
+
+  const line = d3.line()
+    .x(d => xLine(d.Year))
+    .y(d => yLine(d.Sales));
+
+  gLine.append("path")
+    .datum(yearly)
+    .attr("fill", "none")
+    .attr("stroke", "darkorange")
+    .attr("stroke-width", 2)
+    .attr("d", line);
+
+  gLine.append("g")
+    .attr("transform", `translate(0,${lineInnerHeight})`)
+    .call(d3.axisBottom(xLine).tickFormat(d3.format("d")));
+
+  gLine.append("g")
+    .call(d3.axisLeft(yLine));
+
+  gLine.append("text")
+    .attr("class", "axis-label")
+    .attr("x", lineInnerWidth/2)
+    .attr("y", lineInnerHeight + 40)
+    .attr("text-anchor", "middle")
+    .text("Year");
+
+  gLine.append("text")
+    .attr("class", "axis-label")
+    .attr("transform", "rotate(-90)")
+    .attr("x", -lineInnerHeight/2)
+    .attr("y", -50)
+    .attr("text-anchor", "middle")
+    .text("Global Sales (millions)");
+
+  // ===================== BUBBLE CHART (GENRE) =====================
+  const genreTotals = d3.rollups(
+    data,
+    v => d3.sum(v, d => d.Global_Sales),
+    d => d.Genre
+  ).map(([Genre, Sales]) => ({Genre, Sales}));
+
+  const bubbleSvg = d3.select("#bubbleChart"),
+        bubbleWidth = +bubbleSvg.attr("width"),
+        bubbleHeight = +bubbleSvg.attr("height");
+
+  const pack = d3.pack()
+    .size([bubbleWidth, bubbleHeight])
+    .padding(5);
+
+  const root = d3.hierarchy({children: genreTotals})
+    .sum(d => d.Sales);
+
+  const nodes = pack(root).leaves();
+
+  const gBubble = bubbleSvg.append("g");
+
+  const color = d3.scaleOrdinal(d3.schemeCategory10);
+
+  const bubbles = gBubble.selectAll("circle")
+    .data(nodes)
+    .enter().append("circle")
+      .attr("cx", d => d.x)
+      .attr("cy", d => d.y)
+      .attr("r", d => d.r)
+      .attr("fill", d => color(d.data.Genre))
+      .attr("opacity", 0.7);
+
+  const labels = gBubble.selectAll("text")
+    .data(nodes)
+    .enter().append("text")
+      .attr("x", d => d.x)
+      .attr("y", d => d.y)
+      .attr("text-anchor", "middle")
+      .style("font-size", "12px")
+      .text(d => d.data.Genre);
+});
+</script>
+</body>
+</html>
